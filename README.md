@@ -206,9 +206,11 @@ Alerts carry buttons that open the iPhone Shortcuts "That was me", "Lock Mac"
 and "Shut Down Mac". After a stranger alert a screenshot of the screen is also
 pushed (needs Screen Recording permission for the Python above; skipped when
 locked), and the watcher re-checks every minute up to 3 times ("still being
-used" with a photo, "recognised you", or "no more activity"). Every 5 min it
-warns once if Tailscale has no 100.64/10 address (iPhone Shortcuts can't reach
-the Mac) or the camera keeps failing. Pushes use `curl` and retry ~5 min.
+used" with a photo, "recognised you", or "no more activity"). Every 2 min it
+checks for a Tailscale 100.64/10 address; if missing it relaunches the app and,
+if still off (e.g. switched to Disconnect, which only the user can undo), warns
+once. It also warns if the camera keeps failing. Screenshots are off by default
+(`screenshot_with_alert`). Pushes use `curl` and retry ~5 min.
 
 Remote helpers (run over SSH from iPhone Shortcuts): `intrusion-watch.py
 status` (watcher, screen, battery, Tailscale, last alert/check) and `snap`

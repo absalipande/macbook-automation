@@ -69,10 +69,10 @@ DEFAULTS = {
     'no_face_recheck_seconds': 120,
     'alert_cooldown_seconds': 60,
     'keep_photos': 50,
-    'screenshot_with_alert': True,  # also push what is on screen (needs Screen Recording permission)
+    'screenshot_with_alert': False, # also push what is on screen (needs Screen Recording permission)
     'followups': 3,                 # after an alert, re-check every followup_seconds this many times
     'followup_seconds': 60,
-    'health_check_minutes': 5,      # warn when Tailscale is off or the camera keeps failing
+    'health_check_minutes': 2,      # restart Tailscale if off (warn if that fails); warn if the camera keeps failing
 }
 POLL = 1.0
 # Buttons on alert notifications: they open the iPhone Shortcuts of these names.
@@ -161,6 +161,24 @@ def tailscale_state():
         if 64 <= int(a) <= 127:
             return 'connected'
     return 'stopped'
+
+
+def heal_tailscale():
+    """Try to bring Tailscale back: launch the app in the background, then ask it to connect."""
+    log('tailscale is off; restarting it')
+    subprocess.run(['/usr/bin/open', '-g', '-a', 'Tailscale'], capture_output=True, timeout=30)
+    for i in range(12):
+        time.sleep(5)
+        if tailscale_state() == 'connected':
+            log('tailscale reconnected')
+            return True
+        if i == 1:
+            try:
+                subprocess.run([TAILSCALE, 'up'], capture_output=True, timeout=30)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    log('tailscale restart failed')
+    return False
 
 
 class Faces:
@@ -351,7 +369,7 @@ def watch():
             if now - last_health > cfg['health_check_minutes'] * 60:
                 last_health = now
                 problems = {}
-                if tailscale_state() == 'stopped':
+                if tailscale_state() == 'stopped' and not heal_tailscale():
                     problems['tailscale'] = ('Tailscale is off on your Mac',
                                              "Your iPhone Shortcuts (Lock, Shut down, That was me) can't reach the Mac. Open Tailscale on the Mac and connect.")
                 if PHOTO_FAILURES[0] >= 3:
