@@ -177,3 +177,51 @@ Uninstall:
 launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.local.clean-mac-caches.plist
 rm ~/Library/LaunchAgents/com.local.clean-mac-caches.plist ~/.local/bin/clean-mac-caches.py
 ```
+
+## Intrusion alerts (face check)
+
+`com.local.intrusion-watch.plist` keeps `scripts/intrusion-watch.py watch`
+running. When keyboard/trackpad input resumes after 60 s idle (or after sleep),
+and every 15 min while in use, the built-in camera takes up to 3 photos. Faces
+are found with OpenCV YuNet (also tried rotated 90 degrees and with the bottom
+edge padded, for lying down / cut-off faces) and compared with the owner's
+samples using ArcFace (InsightFace `w600k_r50.onnx`).
+
+Verdicts: owner (score >= `match`) -> nothing sent, photos deleted; clear face
+that isn't the owner -> urgent ntfy alert, and the Mac locks if the face is
+clear, close and very unlike the owner (`lock_below`); only blurry/partial
+faces -> re-check in 2 min, quiet alert after 3 such checks in a row; no face ->
+re-check. Face quality is the raw ArcFace embedding norm (`good_quality`).
+Settings: `~/Library/Application Support/intrusion-watch/config.json` (the ntfy
+topic there is secret); restart the agent after editing.
+
+Setup: `brew install imagesnap`; for the CommandLineTools Python 3.9:
+`python3.9 -m pip install --user "numpy<2.1" opencv-python-headless`; in
+`.../intrusion-watch/models/`: `face_detection_yunet_2023mar.onnx` (opencv_zoo)
+and `w600k_r50.onnx` (InsightFace buffalo_l release v0.7). Install the script
+to `~/.local/bin/intrusion-watch.py`, then `intrusion-watch.py enroll` (sit in
+front of the Mac; `--add` adds samples).
+
+Alerts carry buttons that open the iPhone Shortcuts "That was me", "Lock Mac"
+and "Shut Down Mac". After a stranger alert a screenshot of the screen is also
+pushed (needs Screen Recording permission for the Python above; skipped when
+locked), and the watcher re-checks every minute up to 3 times ("still being
+used" with a photo, "recognised you", or "no more activity"). Every 5 min it
+warns once if Tailscale has no 100.64/10 address (iPhone Shortcuts can't reach
+the Mac) or the camera keeps failing. Pushes use `curl` and retry ~5 min.
+
+Remote helpers (run over SSH from iPhone Shortcuts): `intrusion-watch.py
+status` (watcher, screen, battery, Tailscale, last alert/check) and `snap`
+(asks the watcher, which has camera access, for a photo and pushes it).
+`mac-health-report.py` also reports this job in its hourly health alerts.
+
+After a false alert: `intrusion-watch.py learn` learns from the last alert
+photo (blurry/partial faces are refused, they would match anyone);
+`forget-last` undoes it. Also: `check`, `test`, `status`. Log:
+`~/Library/Logs/intrusion-watch/`.
+
+Disable:
+
+```sh
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.local.intrusion-watch.plist
+```
